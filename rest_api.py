@@ -1,4 +1,6 @@
 import os
+import re
+import urllib.parse
 import warnings
 import numpy as np
 from PIL import Image
@@ -49,6 +51,16 @@ classifier_config = {
     'threshold': config.threshold,
     'class_names': config.class_names,
     'class_colors': config.class_colors,
+    'encoding_type': config.encoding_type,
+    'ansatz_type': config.ansatz_type,
+    'entanglement': config.entanglement,
+    'reps': config.reps,
+    'shots': config.shots,
+    'backend_type': config.backend_type,
+    'transpile_before': config.transpile_before,
+    'freeze_quantum': config.freeze_quantum,
+    'seed': config.seed,
+    'det': config.det,
 }
 
 try:
@@ -121,8 +133,10 @@ async def upload_file(request: Request, file: UploadFile = File(...)):
     except Exception as e:
         context = {"error": "Ошибка чтения файла", "base_url": base_url}
         return render_template(request, "upload.html", context, status_code=400)
+    finally:
+        await file.close()
 
-    if not file.content_type.startswith('image/'):
+    if not (file.content_type or "").startswith('image/'):
         context = {"error": "Файл должен быть изображением", "base_url": base_url}
         return render_template(request, "upload.html", context, status_code=400)
 
@@ -175,7 +189,11 @@ async def download_file(request: Request):
     try:
         form_data = await request.form()
         image_data = form_data["image_data"]
-        filename = form_data["filename"]
+        filename = str(form_data["filename"])
+
+        safe_name = re.sub(r'[^\w.\- ]', '_', filename).strip() or "image.png"
+        ascii_name = safe_name.encode("ascii", "replace").decode()
+        quoted_name = urllib.parse.quote(safe_name)
 
         header, base64_str = image_data.split(",", 1)
         image_bytes = base64.b64decode(base64_str)
@@ -184,7 +202,9 @@ async def download_file(request: Request):
         return Response(
             content=image_bytes,
             media_type=content_type,
-            headers={"Content-Disposition": f"attachment; filename=segmentation_{filename}"}
+            headers={"Content-Disposition":
+                     f"attachment; filename=\"{ascii_name}\"; "
+                     f"filename*=UTF-8''{quoted_name}"}
         )
     except Exception as e:
         raise HTTPException(status_code=500, detail="Ошибка при скачивании файла")

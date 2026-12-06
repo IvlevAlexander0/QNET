@@ -101,15 +101,10 @@ class HybridQNet(nn.Module):
             self.num_features, num_classes,
             config, reps_default=model_config['reps']
         )
-        # self.q_net3 = build_quantum_layer(
-        #     self.num_features, num_classes,
-        #     config, reps_default=model_config['reps']
-        # )
-
 
         q_out_size = self.q_net1.output_shape[0]
         self.lin = nn.Linear(num_classes, num_classes)
-        #self.BN_out = nn.BatchNorm1d(q_out_size * 2 + num_classes)
+
         self.final = nn.Linear(q_out_size * 2 + num_classes, num_classes)
 
     def forward(self, x):
@@ -127,13 +122,13 @@ class HybridQNet(nn.Module):
 
         qout1 = self.q_net1(projected_features)
         qout2 = self.q_net2(projected_features)
-        #qout3 = self.q_net3(projected_features)
+
         qout3 = self.lin(projected_features)
 
         output = torch.cat((qout1, qout2, qout3), dim=1)
-#       BN_output = self.BN_out(output)
+
         return self.final(output)
-    
+
 class HybridQNet2(nn.Module):
     """MobileNetV3 backbone with quantum layers."""
 
@@ -183,7 +178,7 @@ class HybridQNet2(nn.Module):
         output = self.q_net1(projected_features)
 
         return self.final(output)
-    
+
 class HybridResidualQNet(nn.Module):
     """MobileNetV3 + classical logits + residual quantum correction."""
 
@@ -223,8 +218,6 @@ class HybridResidualQNet(nn.Module):
 
         q_logits = self.q_net(self._quantum_input(features))
         q_logits = self.dropout(q_logits)
-        #print(classical_logits, self.q_scale, q_logits)
-        #print(self.q_scale)
 
         return classical_logits + 10.0 * self.q_scale * q_logits
 
@@ -271,24 +264,24 @@ def create_mobilenetv3_model(mode, num_classes, input_shape, config):
             list(hybrid_model.projection.parameters()) + \
             list(hybrid_model.BN_in.parameters()) + \
             list(hybrid_model.lin.parameters()) + \
-            #list(hybrid_model.BN_out.parameters()) + \
+
             list(hybrid_model.final.parameters())
         )
         quantum_params = list(hybrid_model.q_net1.parameters()) + \
-                        list(hybrid_model.q_net2.parameters())# + \
-                        #list(hybrid_model.q_net3.parameters())
+                        list(hybrid_model.q_net2.parameters())
+
         info = {
             'type': 'hybrid',
             'model_name': 'mobilenetv3',
             'classical_params': classical_params,
             'quantum_params': quantum_params,
             'classical_prefix': ['feature_extractor.', 'projection.',
-                                'BN_in.', 'final.', 'lin.'], #, 'BN_out.'
+                                'BN_in.', 'final.', 'lin.'],
             'quantum_prefix': 'q_net.',
             'base_model': hybrid_model,
         }
         return model, info
-    
+
     elif mode == 'quantum2':
         hybrid_model = HybridQNet2(num_classes, config)
         model = nn.Sequential(hybrid_model, nn.Sigmoid())

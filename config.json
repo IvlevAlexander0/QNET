@@ -2,42 +2,35 @@
     "dataset_path": "../Dataset_k",
     "c_load_path": "./best_models_weights/effnetv0_c_18_0/models/best_f1_model.pth",
     "q_load_path": "__.pth",
-    "h_load_path": "./fin_results2/2. Базовые кванты/effnetb0_q_res_0_n3/models/best_f1_model.pth",
-
+    "h_load_path": "./logs/20261129_213740/models/best_f1_model.pth",
     "train_part": 0.5,
     "val_part": 0.25,
     "in_height": 256,
     "in_width": 800,
     "threshold": 0.5,
-
     "epochs": 18,
     "initial_lr": 0.002,
     "w_decay": 0.0,
     "batch_size": 32,
-
     "shots": 256,
     "backend_type": "aer_simulator",
     "transpile_before": true,
     "freeze_quantum": true,
-    "encoding_type": "angle",
-    "ansatz_type": "ry",
+    "encoding_type": "state",
+    "ansatz_type": "zz",
     "entanglement": "circular",
     "reps": 4,
-
     "C_train_flag": true,
     "Q_train_flag": true,
     "C_load_params": true,
     "Q_load_params": false,
-
     "seed": 42,
     "device": "cuda",
     "use_amp": true,
     "det": false,
-    "eps": 1e-7,
-
+    "eps": 1e-07,
     "model_name": "effnetv0",
     "model_mode": "quantum_res",
-
     "noise_config": {
         "gaussian_std": null,
         "salt_pepper_prob": null,
@@ -48,16 +41,18 @@
         "poisson_scale": null,
         "motion_degree": null
     },
-
     "num_classes": 4,
-    "class_weights": [0.17, 0.6, 0.03, 0.2],
+    "class_weights": [
+        0.17,
+        0.6,
+        0.03,
+        0.2
+    ],
     "transform_mean": 0.343,
     "transform_std": 0.134,
-
     "log_dir": "./logs",
     "enable_logging": true,
     "save_visualizations": true,
     "enable_tensorboard": true,
-    "resume_from": null,
-    "resume_from_": "./logs/20261116_114351"
+    "resume_from": "./logs/20261129_113912"
 }

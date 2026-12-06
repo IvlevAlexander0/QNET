@@ -23,7 +23,13 @@ def main(config_path='config.json'):
     config = Config.from_json(config_path)
     original_resume_from = config.resume_from
 
-    if original_resume_from and os.path.exists(original_resume_from):
+    if original_resume_from:
+        if not os.path.exists(original_resume_from):
+            raise FileNotFoundError(
+                f"resume_from={original_resume_from!r} не существует; "
+                f"откажитесь от resume (resume_from: null) или укажите "
+                f"корректный путь."
+            )
         run_dir = original_resume_from
         resume_config_path = os.path.join(original_resume_from,
                                           'config.json')
@@ -83,7 +89,9 @@ def main(config_path='config.json'):
     noise_config = getattr(config, 'noise_config', None)
     data_transform = get_transforms(config.in_height, config.in_width,
                                     mean, std,
-                                    noise_config=noise_config)
+                                    noise_config=noise_config,
+                                    train_augment=getattr(
+                                        config, 'train_augment', False))
 
     train_dataset = SeverstalDataset(train_paths, train_labels,
                                      data_transform['train'])
@@ -146,6 +154,8 @@ def main(config_path='config.json'):
             state_dict = (torch.load(config.h_load_path,
                                      map_location=config.device, 
                                      weights_only=False))['model_state_dict']
+        if isinstance(state_dict, dict) and 'model_state_dict' in state_dict:
+            state_dict = state_dict['model_state_dict']
         model.load_state_dict(state_dict, strict=True)
         logger.info(f"Loaded full model from {config.h_load_path}")
     elif config.C_load_params:
@@ -191,19 +201,36 @@ def main(config_path='config.json'):
                                 verbose=0, device=config.device))
     logger.info(f"Model summary:\n{model_summary}")
 
-    if (hasattr(config, 'class_weights')
+    if (config.class_weights is not None
+        and hasattr(config, 'class_weights')
         and len(config.class_weights) == num_classes):
         class_weights = torch.tensor(config.class_weights)
     else:
         class_weights = torch.ones(num_classes)
         logger.warning("Class weights not provided or mismatch "
                        "using equal weights.")
-    loss_fn = nn.BCELoss(weight=class_weights.to(config.device))
+    loss_type = getattr(config, 'loss_type', 'bce')
+    if loss_type == 'focal':
+        focal_gamma = float(getattr(config, 'focal_gamma', 1.0))
+        loss_fn = FocalLoss(alpha=class_weights.to(config.device),
+                            gamma=focal_gamma)
+        logger.info(f"Loss: FocalLoss(gamma={focal_gamma}, "
+                    f"alpha={class_weights.tolist()})")
+    elif loss_type == 'bce':
+        loss_fn = nn.BCELoss(weight=class_weights.to(config.device))
+        logger.info(f"Loss: BCELoss(weight={class_weights.tolist()})")
+    else:
+        raise ValueError(f"Unknown loss_type: {loss_type!r} "
+                         f"(expected 'bce' or 'focal')")
     optimizer = torch.optim.Adam(model.parameters(), lr=config.initial_lr,
                                  weight_decay=config.w_decay)
+    lr_step = int(getattr(config, 'lr_step', 6))
+    lr_gamma = float(getattr(config, 'lr_gamma', 0.5))
     scheduler = torch.optim.lr_scheduler.StepLR(
-        optimizer, step_size=6, gamma=0.5
+        optimizer, step_size=lr_step, gamma=lr_gamma
         )
+    logger.info(f"LR schedule: StepLR(step_size={lr_step}, "
+                f"gamma={lr_gamma})")
 
     if hasattr(model, 'device'):
         device = model.device
@@ -377,12 +404,6 @@ def main(config_path='config.json'):
                             f"(saved to {best_f1_path})")
 
     use_frozen = getattr(config, "freeze_quantum", True)
-    if use_frozen:
-        model_frozen = freeze_for_inference(
-            model, info=model_info, transpile=True
-            )
-    else:
-        model_frozen = model
 
     logger.info("Loading best model (by accuracy) for final evaluation")
     if config.C_train_flag or config.Q_train_flag:
@@ -391,6 +412,8 @@ def main(config_path='config.json'):
     if use_frozen:
         model_frozen = freeze_for_inference(model,
                                             info=model_info, transpile=True)
+    else:
+        model_frozen = model
 
     logger.info("Evaluating on validation set (best acc model)")
     val_loss, val_acc, val_prec, val_rec, val_f1, _, _, _ = evaluate(

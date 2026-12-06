@@ -57,15 +57,13 @@ from PIL import Image, ImageOps
 from torch.nn import functional as F
 
 
-# Explicit, stable colors: background is black; each class remains an
-# independent binary mask even where its display color overlaps other classes.
 CLASS_COLORS = np.asarray(
     ((230, 57, 70), (33, 158, 88), (52, 121, 220), (245, 164, 50)),
     dtype=np.uint8,
 )
 IMAGE_EXTENSIONS = frozenset({".jpg", ".jpeg", ".png",
                               ".bmp", ".tif", ".tiff"})
-DEFAULT_TARGET_SIZE = (256, 512)  # V3 DEFAULT_IMAGE_SIZE: height, width.
+DEFAULT_TARGET_SIZE = (256, 512)
 
 
 def _parse_rgb_color(color):
@@ -135,8 +133,6 @@ class InferenceConfig:
                 )
         instance = cls()
 
-        # Checkpoint: prefer the generic key; then fall back to training keys.
-        # "__.pth" is the training-script sentinel for "not set".
         for key in ("checkpoint", "c_load_path",
                     "q_load_path", "h_load_path"):
             value = data.get(key)
@@ -148,9 +144,6 @@ class InferenceConfig:
             instance.checkpoint = text
             break
 
-        # target_size: explicit key wins. Otherwise accept in_height/in_width
-        # (the training config's names) with a warning when they diverge from
-        # the V3 training crop size.
         if data.get("target_size") is not None:
             instance.target_size = tuple(int(v) for v in data["target_size"])
         elif (data.get("in_height") is not None
@@ -298,8 +291,6 @@ class SegmentationInference:
                 f"available transforms: {self.transform_types}"
             )
 
-        # Training checkpoints contain numpy RNG state and are not always loadable
-        # with weights_only=True. Only load .pth files from trusted sources.
         checkpoint = torch.load(checkpoint_path,
                                 map_location="cpu", weights_only=False)
         if (not isinstance(checkpoint, dict)
@@ -352,7 +343,7 @@ class SegmentationInference:
                 f"num_classes={self.num_classes}"
             )
 
-        self.class_ids = tuple(int(i) for i in checkpoint.get("class_ids", 
+        self.class_ids = tuple(int(i) for i in checkpoint.get("class_ids",
                                                               (1, 2, 3, 4)))
         if len(self.class_ids) != self.num_classes:
             raise ValueError("Checkpoint class_ids and num_classes disagree")
@@ -408,8 +399,8 @@ class SegmentationInference:
         self._tile_overlap = 128
         self._amp_dtype = None
         if self.device.type == "cuda":
-            self._amp_dtype = (torch.bfloat16 
-                               if torch.cuda.is_bf16_supported() 
+            self._amp_dtype = (torch.bfloat16
+                               if torch.cuda.is_bf16_supported()
                                else torch.float16)
         print(f"Model loaded from {checkpoint_path}")
         print(f"Model type: {model_type}; classes: {self.class_ids}")
@@ -478,7 +469,7 @@ class SegmentationInference:
             fill=0,
         )
         return (
-            padded_image, (scale, scale), 
+            padded_image, (scale, scale),
             (pad_top, pad_bottom, pad_left, pad_right)
             )
 
@@ -486,7 +477,7 @@ class SegmentationInference:
             self, mask, original_size, padding, scale_factor
             ):
         """Restore a [H,W] or [C,H,W] mask, preserving float probabilities."""
-        del scale_factor  # Cropping by exact padding is more accurate than inverse scaling.
+        del scale_factor
         array = np.asarray(mask)
         single_channel = array.ndim == 2
         if not single_channel and array.ndim != 3:
@@ -535,7 +526,7 @@ class SegmentationInference:
         ``image`` may be a filesystem path or a ``PIL.Image``.
         """
         original_image = self._load_rgb(image)
-        original_size = original_image.size  # (width, height)
+        original_size = original_image.size
         original_array = np.asarray(original_image).copy()
 
         if self.transform_type == "crop":
@@ -659,10 +650,10 @@ class SegmentationInference:
 
         fig, axes = plt.subplots(2, 2, figsize=(18, 12))
         axes[0, 0].imshow(original_image)
-        axes[0, 0].set_title("Original Image", fontsize=12, 
+        axes[0, 0].set_title("Original Image", fontsize=12,
                              fontweight="bold")
         axes[0, 1].imshow(preprocessed_data["processed_image"])
-        mode_text = ("tiled at native resolution" 
+        mode_text = ("tiled at native resolution"
                      if self.transform_type == "crop" else "letterboxed")
         axes[0, 1].set_title(
             f"Preprocessed ({mode_text}, "
@@ -670,10 +661,10 @@ class SegmentationInference:
             fontsize=12, fontweight="bold"
         )
         axes[1, 0].imshow(color_mask)
-        axes[1, 0].set_title("Prediction Mask (4 classes)", 
+        axes[1, 0].set_title("Prediction Mask (4 classes)",
                              fontsize=12, fontweight="bold")
         axes[1, 1].imshow(np.clip(overlay, 0, 255).astype(np.uint8))
-        axes[1, 1].set_title("Overlay on Original", 
+        axes[1, 1].set_title("Overlay on Original",
                              fontsize=12, fontweight="bold")
         for ax in axes.ravel():
             ax.axis("off")

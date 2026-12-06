@@ -53,6 +53,10 @@ class Config:
 
     num_classes = 4
     class_weights = [0.17, 0.6, 0.03, 0.2]
+    loss_type = 'bce'
+    focal_gamma = 1.0
+    lr_step = 6
+    lr_gamma = 0.5
     transform_mean = 0.343
     transform_std = 0.134
     train_augment = False
@@ -74,14 +78,21 @@ class Config:
                   "Используются параметры по умолчанию.")
             return cls()
 
+        bool_fields = [
+            'C_train_flag', 'Q_train_flag', 'C_load_params', 'Q_load_params',
+            'det', 'transpile_before', 'enable_logging', 'save_visualizations',
+            'enable_tensorboard', 'use_amp', 'freeze_quantum', 'train_augment',
+        ]
         instance = cls()
         for key, value in data.items():
-            if key in ['C_train_flag', 'Q_train_flag',
-                       'C_load_params', 'Q_load_params',
-                       'det', 'transpile_before', 'enable_logging',
-                       'save_visualizations', 'use_compile']:
-                if isinstance(value, str):
-                    value = value.lower() == 'true'
+            if not hasattr(instance, key):
+                import warnings
+                warnings.warn(f"Неизвестный ключ конфигурации "
+                              f"{key!r} пропущен ({json_path}).",
+                              stacklevel=2)
+                continue
+            if key in bool_fields and isinstance(value, str):
+                value = value.lower() == 'true'
             if key == 'device' and isinstance(value, str):
                 value = torch.device(value)
             setattr(instance, key, value)

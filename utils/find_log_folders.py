@@ -104,11 +104,12 @@ def find_log_folders(log_root, model_name=None, model_mode=None,
                 epoch = checkpoint.get('epoch', 0)
                 epochs_completed = epoch + 1
             except Exception:
-                pass
-        else:
+                epochs_completed = 0
+        if epochs_completed == 0:
             log_file = os.path.join(folder, 'log.txt')
             if os.path.exists(log_file):
-                with open(log_file, 'r', encoding='utf-8') as f:
+                with open(log_file, 'r', encoding='utf-8',
+                          errors='replace') as f:
                     lines = f.readlines()
                 for line in reversed(lines):
                     match_epoch = re.search(r'Epoch\s+(\d+)/(\d+)', line)

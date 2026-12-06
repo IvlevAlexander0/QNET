@@ -13,8 +13,10 @@ def load_partial_weights(model, state_dict, prefixes,
         state_dict: Source state dictionary containing candidate parameters.
         prefixes: A single prefix string or a list of prefix strings used to
             select keys from ``state_dict``.
-        strict: If True, raise when any selected key is missing from the
-            model or any selected key is unexpected.
+        strict: If True, raise when a key selected by the prefixes could not
+            be applied to the model (i.e. it is missing from the model's own
+            state dict). Keys outside the selected prefixes are intentionally
+            ignored and never trigger an error.
         logger: Optional ``logging.Logger`` used to report loading statistics.
 
     Returns:
@@ -43,6 +45,11 @@ def load_partial_weights(model, state_dict, prefixes,
     if logger:
         logger.info(f"Attempting to load {len(filtered_state)} parameters "
                     f"with prefixes {prefixes}")
+        if not filtered_state:
+            logger.warning(
+                "No state_dict keys matched the given prefixes "
+                f"{list(prefixes)}; no weights were loaded."
+            )
 
     missing, unexpected = model.load_state_dict(filtered_state, strict=False)
 
@@ -58,10 +65,9 @@ def load_partial_weights(model, state_dict, prefixes,
         if unexpected:
             logger.warning(f"Unexpected keys: {unexpected}")
 
-    if strict:
-        if missing:
-            raise RuntimeError(f"Missing keys: {missing}")
-        if unexpected:
-            raise RuntimeError(f"Unexpected keys: {unexpected}")
+    if strict and not_loaded:
+        raise RuntimeError(
+            f"Selected keys missing from the model: {sorted(not_loaded)}"
+        )
 
     return loaded_keys, missing, unexpected

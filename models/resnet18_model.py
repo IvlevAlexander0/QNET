@@ -129,8 +129,8 @@ class HybridQNet(nn.Module):
         output = torch.cat((qout1, qout2, qout3), dim=1)
         BN_output = self.BN_out(output)
         return self.final(BN_output)
-    
-class HybridQNetOLD(nn.Module): # NEED Todo
+
+class HybridQNetOLD(nn.Module):
     """ResNet18 backbone with parallel quantum and classical layers."""
 
     def __init__(self, num_classes, config):

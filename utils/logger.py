@@ -23,10 +23,11 @@ except ImportError:
 _logger = None
 _run_dir = None
 _writer = None
+_writer_dir = None
 
 
 def get_tensorboard_writer(run_dir):
-    """Return the global ``SummaryWriter`` instance, creating it if needed.
+    """Return the ``SummaryWriter`` for ``run_dir``, recreating it on change.
 
     Args:
         run_dir: Run directory in which the ``tensorboard`` subfolder is
@@ -36,13 +37,20 @@ def get_tensorboard_writer(run_dir):
         A ``SummaryWriter`` instance, or ``None`` when TensorBoard is not
         available or ``run_dir`` is ``None``.
     """
-    global _writer
+    global _writer, _writer_dir
     if not TENSORBOARD_AVAILABLE:
         return None
-    if _writer is None and run_dir is not None:
+    if run_dir is None:
+        return _writer
+    if _writer is not None and _writer_dir != run_dir:
+        _writer.close()
+        _writer = None
+        _writer_dir = None
+    if _writer is None:
         tb_dir = os.path.join(run_dir, 'tensorboard')
         os.makedirs(tb_dir, exist_ok=True)
         _writer = SummaryWriter(log_dir=tb_dir)
+        _writer_dir = run_dir
     return _writer
 
 
@@ -52,10 +60,11 @@ def close_tensorboard_writer():
     Returns:
         None.
     """
-    global _writer
+    global _writer, _writer_dir
     if _writer is not None:
         _writer.close()
         _writer = None
+        _writer_dir = None
 
 
 def setup_logging(config, run_name=None,
@@ -83,7 +92,8 @@ def setup_logging(config, run_name=None,
         logging.basicConfig(
             level=logging.INFO,
             format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-            handlers=[logging.StreamHandler(sys.stdout)]
+            handlers=[logging.StreamHandler(sys.stdout)],
+            force=True
         )
         _suppress_noisy_libs()
         _logger = logging.getLogger('Severstal')
@@ -113,7 +123,8 @@ def setup_logging(config, run_name=None,
         handlers=[
             logging.FileHandler(log_file, encoding='utf-8'),
             logging.StreamHandler(sys.stdout)
-        ]
+        ],
+        force=True
     )
 
     _suppress_noisy_libs()
@@ -152,7 +163,11 @@ def save_checkpoint(run_dir, model, optimizer, scheduler,
     Returns:
         None.
     """
+    if run_dir is None:
+        get_logger().warning("run_dir is None; checkpoint was not saved.")
+        return
     checkpoint_path = os.path.join(run_dir, 'checkpoint_last.pth')
+    tmp_path = checkpoint_path + '.tmp'
     payload = {
         'epoch': epoch,
         'model_state_dict': model.state_dict(),
@@ -166,7 +181,8 @@ def save_checkpoint(run_dir, model, optimizer, scheduler,
     }
     if extra:
         payload.update(extra)
-    torch.save(payload, checkpoint_path)
+    torch.save(payload, tmp_path)
+    os.replace(tmp_path, checkpoint_path)
     logger = get_logger()
     logger.info(f"Checkpoint saved to {checkpoint_path} (epoch {epoch+1})")
 

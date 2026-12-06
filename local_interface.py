@@ -130,8 +130,6 @@ class ImageViewer(QMainWindow):
         self.prev_button.clicked.connect(self.show_prev_image)
         self.next_button.clicked.connect(self.show_next_image)
 
-        self.threshold_label = QLabel(f"Порог: {self.threshold:.2f}")
-
         self.threshold_label = QLabel(f"Порог (фиксированный): {self.threshold:.2f}")
         self.threshold_label.setStyleSheet("color: #555555;")
 
@@ -328,8 +326,8 @@ class ImageViewer(QMainWindow):
 
     def process_and_save_image(self, img_path, active_classes, save_dir):
         try:
-            image = Image.open(img_path)
-            segm_image = self._get_segmented_image(image)
+            with Image.open(img_path) as image:
+                segm_image = self._get_segmented_image(image)
             return self._save_single_segmented(img_path, active_classes, segm_image)
         except Exception as e:
             print(f"Ошибка обработки изображения {img_path}: {e}")
@@ -345,6 +343,8 @@ class ImageViewer(QMainWindow):
 
         if not folder_path:
             return
+
+        self.segmented_paths = {}
 
         supported = [f.data().decode().lower() for f in QImageReader.supportedImageFormats()]
 
@@ -749,6 +749,16 @@ if __name__ == "__main__":
         'threshold': config.threshold,
         'class_names': config.class_names,
         'batch_size': BATCH_SIZE,
+        'encoding_type': config.encoding_type,
+        'ansatz_type': config.ansatz_type,
+        'entanglement': config.entanglement,
+        'reps': config.reps,
+        'shots': config.shots,
+        'backend_type': config.backend_type,
+        'transpile_before': config.transpile_before,
+        'freeze_quantum': config.freeze_quantum,
+        'seed': config.seed,
+        'det': config.det,
     }
     classifier_func, class_names = return_classifier(classifier_config)
     config_seg = InferenceConfig.from_json("segmantation_base//config.json")

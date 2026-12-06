@@ -59,10 +59,12 @@ def return_classifier(config_dict):
         state_dict = torch.load(config.h_load_path,
                                 map_location=config.device,
                                 weights_only=True)
-    except:
-        state_dict = (torch.load(config.h_load_path,
-                                 map_location=config.device,
-                                 weights_only=False))['model_state_dict']
+    except Exception:
+        state_dict = torch.load(config.h_load_path,
+                                map_location=config.device,
+                                weights_only=False)
+    if isinstance(state_dict, dict) and 'model_state_dict' in state_dict:
+        state_dict = state_dict['model_state_dict']
     model.load_state_dict(state_dict)
 
     if getattr(config, "freeze_quantum", True):

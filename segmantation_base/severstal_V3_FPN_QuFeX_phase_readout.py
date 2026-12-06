@@ -62,7 +62,7 @@ from torchvision.models import EfficientNet_B0_Weights, efficientnet_b0
 from tqdm import tqdm
 
 
-DEFAULT_IMAGE_SIZE = (256, 512)  # crop height/width, not resize target
+DEFAULT_IMAGE_SIZE = (256, 512)
 NUM_CLASSES = 4
 CLASS_IDS = (1, 2, 3, 4)
 HARD_IOU_THRESHOLD = 0.5
@@ -270,7 +270,7 @@ def split_image_pool(
     assigned_labels = np.zeros_like(target_labels)
     assigned_sizes = np.zeros(3, dtype=np.int64)
     assignment = np.full(n, -1, dtype=np.int8)
-    # Break ties in a seed-controlled order rather than always favoring train.
+
     split_rank = np.empty(3, dtype=np.int64)
     split_rank[rng.permutation(3)] = np.arange(3)
     for _ in range(n):
@@ -389,7 +389,7 @@ def get_transforms(
 ) -> _SeverstalTransforms:
     """Normalization is independent of crop geometry; cropping happens in Dataset."""
     validate_image_geometry(image_size)
-    del seed  # DataLoader worker_init_fn seeds Python random for reproducible augmentation
+    del seed
     return _SeverstalTransforms(is_train)
 
 
@@ -422,7 +422,7 @@ class SeverstalSegmentationDataset(Dataset):
         return len(self.images_list)
 
     def _enable_reproducible_augmentation(self, seed: int) -> None:
-        # A shared CPU scalar lets persistent DataLoader workers see the epoch.
+
         self._augmentation_seed = int(seed)
         self._augmentation_epoch = torch.zeros((), dtype=torch.int64, device="cpu").share_memory_()
 
@@ -466,8 +466,7 @@ class SeverstalSegmentationDataset(Dataset):
         if self._augmentation_seed is None:
             return self._load_item(idx)
         assert self._augmentation_epoch is not None
-        # The crop/augmentation distribution is unchanged. Its random draw is
-        # stable across worker assignments, prefetching, and resumed runs.
+
         key = f"{self._augmentation_seed}:{int(self._augmentation_epoch.item())}:{self.images_list[idx]}"
         item_seed = int.from_bytes(hashlib.sha256(key.encode("utf-8")).digest()[:8], "little")
         python_state, numpy_state = random.getstate(), np.random.get_state()
@@ -575,11 +574,10 @@ class QuFeX6QuantumOperator(nn.Module):
         z_signs = [torch.where((basis & (1 << (5 - wire))) == 0, 1., -1.)
                    for wire in range(6)]
         self.register_buffer("_z_signs", torch.stack(z_signs), persistent=False)
-        # One gather supplies mixed X/Y(q=2,3) and X(q=4,5) observables.
-        # Basis indexing is big-endian, with q=0 the most significant bit.
+
         flips = torch.stack([basis ^ (1 << (5 - wire)) for wire in (2, 3, 4, 5)])
         self.register_buffer("_readout_flips", flips.reshape(-1), persistent=False)
-        self.phase_reupload_strength = 0.25  # fixed hyperparameter, not trainable
+        self.phase_reupload_strength = 0.25
 
     @property
     def quantum_parameter_count(self) -> int:
@@ -616,7 +614,7 @@ class QuFeX6QuantumOperator(nn.Module):
         batch = len(inputs)
         half = (0.5 * math.pi) * inputs
         initial_qubits = torch.stack((torch.cos(half), torch.sin(half)), dim=-1)
-        # Tensor product of the six data-encoded |0> states, with wire 0 MSB.
+
         state = initial_qubits[:, 0, :]
         for wire in range(1, 6):
             state = (state.unsqueeze(-1) * initial_qubits[:, wire, :].unsqueeze(1)).reshape(batch, -1)
@@ -628,9 +626,6 @@ class QuFeX6QuantumOperator(nn.Module):
         state = state @ first_layer.T
         state = state.index_select(1, self._cnot_primary)
 
-        # Fixed data re-uploading adds an input-dependent RZ phase, in addition
-        # to theta_2. All six phase rotations commute: evaluate the diagonal
-        # jointly in one batched matrix multiplication, without gate loops.
         phase = (
             0.5 * self.weights[2] * self._z_signs.sum(dim=0)
             + (0.5 * math.pi * self.phase_reupload_strength)
@@ -644,10 +639,6 @@ class QuFeX6QuantumOperator(nn.Module):
         state = state @ final_layer.T
         state = state.index_select(1, self._cnot_coarse)
 
-        # q0,q1: <Z>. q2,q3: <(X+Y)/sqrt(2)>. q4,q5: <X>.
-        # For bit-sign s(i) and bit-flipped index flip(i):
-        # <Y> = sum_i s(i) Im(conj(psi_i) * psi_flip(i)),
-        # <X> = sum_i Re(conj(psi_i) * psi_flip(i)).
         z = (state.abs().square()) @ self._z_signs[:2].T
         flip_states = state.index_select(1, self._readout_flips)
         overlap = state.conj().unsqueeze(1) * flip_states.reshape(batch, 4, -1)
@@ -659,8 +650,7 @@ class QuFeX6QuantumOperator(nn.Module):
     def forward(self, inputs: torch.Tensor) -> torch.Tensor:
         if inputs.ndim != 2 or inputs.shape[-1] != 6:
             raise ValueError("Quantum operator expects [N,6]")
-        # Complex64 has no fp16 autocast implementation; preserve differentiability
-        # by promoting only this small branch to float32, not the CNN.
+
         with torch.autocast(device_type=inputs.device.type, enabled=False):
             x = inputs.float()
             parts = [self._simulate_chunk(x[start:start + self.batch_circuit_size])
@@ -730,7 +720,7 @@ class MatchedEfficientFPN(nn.Module):
             raise ValueError("base_channels must be positive")
         weights = EfficientNet_B0_Weights.DEFAULT if pretrained_encoder else None
         try:
-            # Stage endpoints: strides 4,8,16,32 with channels 24,40,112,320.
+
             self.encoder = efficientnet_b0(weights=weights).features[:8]
         except Exception as exc:
             if pretrained_encoder:
@@ -758,7 +748,6 @@ class MatchedEfficientFPN(nn.Module):
             nn.SiLU(inplace=True),
             nn.Conv2d(base_channels, out_classes, kernel_size=1),
         )
-        # Do not re-initialize the pretrained EfficientNet encoder.
 
     @staticmethod
     def _resize(x: torch.Tensor, size: tuple[int, int]) -> torch.Tensor:
@@ -832,8 +821,7 @@ class BCEDiceLoss(nn.Module):
         probs = logits.sigmoid()
         tp = (probs * targets).sum(dim=(0, 2, 3))
         volume = probs.sum(dim=(0, 2, 3)) + targets.sum(dim=(0, 2, 3))
-        # Keep this fully on GPU: Python bool(present.any()) would synchronize
-        # CUDA every iteration and slow down both training variants.
+
         present = (targets.sum(dim=(0, 2, 3)) > 0).to(dtype=probs.dtype)
         dice_per_class = 1.0 - (2.0 * tp + 1.0) / (volume + 1.0)
         dice = (dice_per_class * present).sum() / present.sum().clamp_min(1)
@@ -866,7 +854,7 @@ def _finalize_epoch_metrics(
     iou = torch.where(iou_den > 0, tp / iou_den.clamp_min(1), float("nan"))
     dice = torch.where(dice_den > 0, 2 * tp / dice_den.clamp_min(1), float("nan"))
     result = {"loss": float(loss), "dice": _nanmean(dice), "iou": _nanmean(iou)}
-    result["f1"] = result["dice"]  # Same hard-mask metric; preserve both CSV columns.
+    result["f1"] = result["dice"]
     return result
 
 
@@ -1054,7 +1042,7 @@ def _restore_rng_state(state: dict | None, train_rng: torch.Generator,
         return False
     random.setstate(state["python"])
     np.random.set_state(state["numpy"])
-    # map_location may have moved saved ByteTensors to CUDA; RNG APIs need CPU.
+
     torch.set_rng_state(state["torch_cpu"].cpu())
     train_rng.set_state(state["train_sampler"].cpu())
     if device.type == "cuda" and "torch_cuda" in state:
@@ -1113,7 +1101,7 @@ def _load_resume_checkpoints(
         _validate_checkpoint(saved_best, model_type, split_fingerprint)
         if _checkpoint_iou(saved_best) >= _checkpoint_iou(checkpoint):
             best_checkpoint = saved_best
-        # A retained best file can be newer than the remaining epoch files.
+
         if int(saved_best["epoch"]) > int(checkpoint["epoch"]):
             ckpt_path, checkpoint = best_path, saved_best
     if not math.isfinite(_checkpoint_iou(best_checkpoint)):
@@ -1138,9 +1126,8 @@ def _prepare_metrics_csv(path: Path, header: tuple[str, ...], resume_epoch: int 
                 if epoch < 1:
                     raise ValueError(f"Invalid epoch on metrics CSV row {line_no}: {path}")
                 if epoch <= resume_epoch:
-                    rows[epoch] = fields  # Retain the last row if an old log duplicated an epoch.
-    # Atomic replacement also handles a CSV row written just before a crash,
-    # when its corresponding epoch checkpoint was not saved yet.
+                    rows[epoch] = fields
+
     temporary_path = None
     try:
         with tempfile.NamedTemporaryFile(
@@ -1202,11 +1189,10 @@ def run_training(
     set_global_seed(seed, deterministic=deterministic)
 
     root = Path(dataset_root)
-    # Only the original training image pool has segmentation ground truth in
-    # train.csv; never mistake YOLO val/images or test_images for labeled masks.
+
     train_dir = root / "train" / "images"
     if not train_dir.is_dir() and (root / "train").is_dir():
-        train_dir = root / "train"  # also support Kaggle train/*.jpg layout
+        train_dir = root / "train"
     csv_path = root / "train.csv"
     annotations = load_severstal_annotations(csv_path)
     available_images = list_image_files(train_dir)
@@ -1273,8 +1259,7 @@ def run_training(
         transforms=get_transforms(image_size, False, seed), crop_size=None,
     )
     train_rng = torch.Generator().manual_seed(seed)
-    # Shuffle and worker seeds have separate streams. Recreating persistent
-    # workers on resume must not consume an extra draw from the shuffle stream.
+
     worker_rng = torch.Generator().manual_seed(seed)
     val_rng = torch.Generator().manual_seed(seed)
     test_rng = torch.Generator().manual_seed(seed)
@@ -1291,7 +1276,6 @@ def run_training(
                               generator=worker_rng, **common_kwargs)
     val_loader = DataLoader(val_ds, batch_size=1, shuffle=False,
                             generator=val_rng, **common_kwargs)
-    # Construct the test DataLoader only after training for a truly held-out test.
 
     set_global_seed(seed, deterministic=deterministic)
     model = build_model(
@@ -1343,7 +1327,7 @@ def run_training(
         best_val_iou = _checkpoint_iou(best_checkpoint)
         retained_best = dict(best_checkpoint)
         retained_best["best_val_iou"] = best_val_iou
-        # Seed the destination even if subsequent epochs never beat the old best.
+
         torch.save(retained_best, Path(checkpoint_dir) / "best_model.pth")
         print(f"Resumed {ckpt_path}: next epoch={first_epoch}")
 
@@ -1419,7 +1403,7 @@ def run_training(
     result_path.write_text(json.dumps({
         "best_val_epoch": int(best_checkpoint["epoch"]),
         "split_fingerprint": split_fingerprint,
-        # JSON has no NaN: absent classes may yield undefined macro metrics.
+
         "metrics": {key: (value if math.isfinite(value) else None)
                     for key, value in test_metrics.items()},
     }, indent=2, allow_nan=False) + "\n", encoding="utf-8")
@@ -1547,8 +1531,6 @@ def self_test() -> None:
     assert q.weights.numel() == c.weights.numel() == 4
     assert torch.isfinite(c(x.detach())).all()
 
-    # Check phase re-uploading is active, not accidentally cancelled by the
-    # CNOT/measurement layout. All inputs/weights are held fixed.
     with torch.no_grad():
         baseline = q(x.detach())
         q.phase_reupload_strength = 0.0
@@ -1556,18 +1538,15 @@ def self_test() -> None:
         q.phase_reupload_strength = 0.25
     assert (baseline - without_reupload).abs().max() > 1e-4
 
-    # Independent analytic sanity checks for Pauli-Y and Pauli-X readouts.
-    # A qubit in (|0> + i|1>) / sqrt(2) has <Y> = +1;
-    # a qubit in (|0> + |1>) / sqrt(2) has <X> = +1.
     amp = 1.0 / math.sqrt(2.0)
     state_y = torch.zeros((1, 64), dtype=torch.complex64)
     state_y[0, 0] = amp
-    state_y[0, 8] = 1j * amp  # qubit 2, big-endian bit 3
+    state_y[0, 8] = 1j * amp
     y_gather = state_y.index_select(1, q._readout_flips).reshape(1, 4, 64)
     y_overlap = state_y.conj().unsqueeze(1) * y_gather
     expected_y = (y_overlap[:, 0].imag * q._z_signs[2]).sum(dim=1)
     torch.testing.assert_close(expected_y, torch.ones_like(expected_y), atol=1e-6, rtol=0)
-    # The same |+Y> state has <(X+Y)/sqrt(2)> = 1/sqrt(2).
+
     expected_xy = (y_overlap[:, 0].real.sum(dim=1) + expected_y) / math.sqrt(2.0)
     torch.testing.assert_close(expected_xy, torch.ones_like(expected_xy) / math.sqrt(2.0),
                                atol=1e-6, rtol=0)
@@ -1580,7 +1559,7 @@ def self_test() -> None:
     torch.testing.assert_close(mixed, torch.ones_like(mixed), atol=1e-6, rtol=0)
     state_x = torch.zeros((1, 64), dtype=torch.complex64)
     state_x[0, 0] = amp
-    state_x[0, 2] = amp  # qubit 4, big-endian bit 1
+    state_x[0, 2] = amp
     x_gather = state_x.index_select(1, q._readout_flips).reshape(1, 4, 64)
     expected_x = (state_x.conj().unsqueeze(1) * x_gather)[:, 2].real.sum(dim=1)
     torch.testing.assert_close(expected_x, torch.ones_like(expected_x), atol=1e-6, rtol=0)
@@ -1673,7 +1652,6 @@ def benchmark_training_steps(
               f"crop={tuple(image_size)}, mean_train_step={mean:.4f} s{memory}")
 
 
-
 if __name__ == "__main__":
     if "--self-test" in sys.argv:
         self_test()
@@ -1682,9 +1660,8 @@ if __name__ == "__main__":
         benchmark_training_steps()
         sys.exit(0)
 
-    # Same simple user-facing configuration as the original script.
     seed = 64
-    model_type = "classic"  # set to "classic" for strictly matched reference
+    model_type = "classic"
     prefix = "severstal_FPN_crosschannel621_phase_v3"
 
     run_training(
@@ -1707,6 +1684,6 @@ if __name__ == "__main__":
         val_overlap=128,
         val_tile_batch_size=4,
         use_amp=True,
-        val_fraction=0.10,      # split the original train.csv image pool
-        test_fraction=0.10,     # final held-out evaluation, only once
+        val_fraction=0.10,
+        test_fraction=0.10,
     )

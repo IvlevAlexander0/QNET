@@ -3,9 +3,13 @@
 venv
 tmp
 logs
-adversarial_robustness
 fin_results
 fin_results2
 comparison.py
 config.json
 train_scrpt.slurm
+Документы
+docbuild
+robustness_2026
+adversarial_robustness
+*slurm*

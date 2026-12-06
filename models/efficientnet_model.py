@@ -182,7 +182,7 @@ class HybridQNet(nn.Module):
         output = torch.cat((qout1, qout2, qout3), dim=1)
         BN_output = self.BN_out(output)
         return self.final(BN_output)
-    
+
 class HybridQNet_OLD(nn.Module):
     """EfficientNet-B0 backbone with quantum layer and parallel linear"""
     def __init__(self, num_classes, config):
@@ -213,8 +213,6 @@ class HybridQNet_OLD(nn.Module):
         q_out_size = self.q_net.output_shape[0]
         self.lin = nn.Linear(self.num_features, q_out_size)
 
-
-        # self.BN_out = nn.BatchNorm1d(q_out_size * 3)
         self.final = nn.Linear(q_out_size * 2, num_classes)
 
     def forward(self, x):
@@ -235,7 +233,7 @@ class HybridQNet_OLD(nn.Module):
         cout = self.lin(projected_features)
 
         output = torch.cat((qout, cout), dim=1)
-        # BN_output = self.BN_out(output)
+
         return self.final(output)
 
 class HybridResidualQNet(nn.Module):
@@ -277,8 +275,6 @@ class HybridResidualQNet(nn.Module):
 
         q_logits = self.q_net(self._quantum_input(features))
         q_logits = self.dropout(q_logits)
-        #print(classical_logits, self.q_scale, q_logits)
-        #print(self.q_scale)
 
         return classical_logits + 10.0 * self.q_scale * q_logits
 
